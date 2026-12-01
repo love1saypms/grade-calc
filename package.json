@@ -1,0 +1,18 @@
+{
+  "name": "grade-calc",
+  "version": "1.0.0",
+  "description": "학기말 성취도 계산 웹앱",
+  "main": "index.js",
+  "scripts": {
+    "dev": "npx --yes serve public",
+    "db:start": "supabase start",
+    "db:push": "supabase db push"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "supabase": "^3.4.0"
+  }
+}

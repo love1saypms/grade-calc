@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>학기말 성취도 계산기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+    --line: #e5e7eb; --primary: #2563eb; --primary-dark: #1d4ed8;
+    --danger: #dc2626; --ok: #059669; --soft: #eef2ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Pretendard", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .steps { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  .steps div { flex: 1; min-width: 120px; padding: 10px; border-radius: 10px; background: #e5e7eb; color: var(--muted); font-size: 14px; text-align: center; font-weight: 600; }
+  .steps div.active { background: var(--primary); color: #fff; }
+  .steps div.done { background: #bfdbfe; color: #1e3a8a; }
+  .card { background: var(--card); border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 16px; font-size: 19px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  input[type=number], input[type=text], select { width: 100%; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; font-family: inherit; }
+  input:focus, select:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
+  table input[type=number], table input[type=text] { padding: 6px; font-size: 14px; min-width: 60px; }
+  .btns { display: flex; justify-content: space-between; margin-top: 24px; gap: 8px; flex-wrap: wrap; }
+  button { padding: 11px 22px; border: 0; border-radius: 9px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-primary:disabled { background: #9ca3af; cursor: not-allowed; }
+  .btn-ghost { background: #e5e7eb; color: var(--text); }
+  .btn-ok { background: var(--ok); color: #fff; }
+  .msg { margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 14px; display: none; white-space: pre-line; }
+  .msg.err { display: block; background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+  .msg.info { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 8px; text-align: center; }
+  th { background: #f9fafb; font-weight: 600; }
+  tr.cat td { background: var(--soft); font-weight: 700; text-align: left; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .section-title { margin: 22px 0 10px; font-size: 16px; font-weight: 700; }
+  .drop { border: 2px dashed #93c5fd; border-radius: 12px; padding: 36px; text-align: center; background: #f8fbff; cursor: pointer; transition: .15s; }
+  .drop.over { background: #dbeafe; }
+  .drop strong { color: var(--primary); }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .stat { border-radius: 10px; padding: 12px; text-align: center; background: #f9fafb; border: 1px solid var(--line); }
+  .stat .g { font-size: 22px; font-weight: 800; }
+  .stat .n { font-size: 14px; color: var(--muted); }
+  .grade { display: inline-block; min-width: 32px; padding: 3px 8px; border-radius: 6px; font-weight: 700; color: #fff; }
+  .gA { background: #2563eb; } .gB { background: #059669; } .gC { background: #d97706; } .gD { background: #db2777; } .gE { background: #6b7280; }
+  .cut-box { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .cut-box span { background: var(--soft); padding: 6px 12px; border-radius: 8px; font-size: 14px; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar select, .toolbar input { width: auto; }
+  .hidden { display: none; }
+  td.err { background: #fef2f2; color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📊 학기말 성취도 계산기</h1>
+  <p class="sub">지필·수행평가 반영비율과 분할점수를 입력하고 학생 점수 파일을 올리면 학기말점수와 성취도를 계산합니다. (모든 처리는 내 컴퓨터 브라우저 안에서만 이루어집니다)</p>
+
+  <div class="steps">
+    <div id="st1" class="active">① 평가 구성</div>
+    <div id="st2">② 분할점수</div>
+    <div id="st3">③ 점수 파일 업로드</div>
+    <div id="st4">④ 결과</div>
+  </div>
+
+  <!-- STEP 1 -->
+  <section id="step1" class="card">
+    <h2>① 평가 구성 입력</h2>
+    <div class="grid">
+      <div><label>지필평가 갯수</label><input type="number" id="nW" min="0" max="10" value="2"></div>
+      <div><label>수행평가 갯수</label><input type="number" id="nP" min="0" max="10" value="2"></div>
+    </div>
+    <div class="section-title">평가별 반영비율 (%)</div>
+    <div id="weightArea"></div>
+    <div id="weightSum" class="cut-box" style="margin-top:12px"></div>
+    <div class="grid" style="margin-top:16px">
+      <div>
+        <label>성취도 단계</label>
+        <select id="levels">
+          <option value="5">5단계 (A·B·C·D·E)</option>
+          <option value="3">3단계 (A·B·C)</option>
+        </select>
+      </div>
+      <div>
+        <label>학기말점수 소수 처리</label>
+        <select id="round">
+          <option value="0">소수 첫째자리에서 반올림 (정수)</option>
+          <option value="1">소수 둘째자리에서 반올림 (소수 1자리)</option>
+          <option value="2">소수 셋째자리에서 반올림 (소수 2자리)</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint">모든 평가의 반영비율 합계(지필 합계 + 수행 합계)가 100%가 되어야 합니다.</p>
+    <div id="msg1" class="msg"></div>
+    <div class="btns"><span></span><button class="btn-primary" onclick="goStep2()">다음 ▶</button></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="step2" class="card hidden">
+    <h2>② 평가별 분할점수 입력</h2>
+    <p class="hint" style="margin-top:-8px">각 평가의 만점과 성취도 분할점수(이상)를 입력하세요. 반영비율은 ①에서 입력한 값이 적용됩니다(수정은 ◀ 이전).</p>
+    <div class="tbl-wrap"><table id="cutTable"></table></div>
+    <div class="section-title">학기말 분할점수 (자동 계산)</div>
+    <div id="semCutPreview" class="cut-box"></div>
+    <p class="hint">학기말 분할점수 = Σ (평가별 분할점수 ÷ 만점 × 반영비율)</p>
+    <div id="msg2" class="msg"></div>
+    <div class="btns">
+      <button class="btn-ghost" onclick="showStep(1)">◀ 이전</button>
+      <button class="btn-primary" onclick="goStep3()">다음 ▶</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="step3" class="card hidden">
+    <h2>③ 학생 점수 파일(xlsx) 업로드</h2>
+    <p class="hint" style="margin-top:-8px">열 순서: <b id="colGuide"></b> · 첫 행은 제목행입니다. 점수는 각 평가의 원점수(만점 기준)로 입력하세요.</p>
+    <div style="margin:12px 0"><button class="btn-ghost" onclick="downloadTemplate()">📥 양식 파일 내려받기</button></div>
+    <div id="drop" class="drop" onclick="document.getElementById('file').click()">
+      <div style="font-size:34px">📂</div>
+      <div><strong>클릭하여 파일 선택</strong> 또는 여기로 끌어다 놓기</div>
+      <div class="hint">.xlsx / .xls 파일</div>
+      <div id="fileName" style="margin-top:8px;font-weight:600"></div>
+    </div>
+    <input type="file" id="file" accept=".xlsx,.xls" class="hidden">
+    <div id="msg3" class="msg"></div>
+    <div id="previewWrap" class="tbl-wrap" style="margin-top:14px"></div>
+    <div class="btns">
+      <button class="btn-ghost" onclick="showStep(2)">◀ 이전</button>
+      <button class="btn-primary" id="btnCalc" onclick="goStep4()" disabled>다음 (계산하기) ▶</button>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section id="step4" class="card hidden">
+    <h2>④ 학기말점수 및 성취도 결과</h2>
+    <div class="section-title" style="margin-top:0">학기말 분할점수</div>
+    <div id="semCut" class="cut-box"></div>
+    <div class="section-title">성취도 분포</div>
+    <div id="summary" class="summary"></div>
+    <div class="toolbar">
+      <label style="margin:0">정렬</label>
+      <select id="sortSel" onchange="renderResult()">
+        <option value="id">학번순</option>
+        <option value="scoreDesc">학기말점수 높은순</option>
+        <option value="scoreAsc">학기말점수 낮은순</option>
+      </select>
+      <label style="margin:0">성취도</label>
+      <select id="filterSel" onchange="renderResult()"><option value="">전체</option></select>
+      <input type="text" id="searchBox" placeholder="학번/이름 검색" oninput="renderResult()">
+    </div>
+    <div class="tbl-wrap"><table id="resultTable"></table></div>
+    <div class="btns">
+      <button class="btn-ghost" onclick="showStep(3)">◀ 이전</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn-ghost" onclick="restart()">↺ 처음부터</button>
+        <button class="btn-ok" onclick="downloadResult()">💾 결과 엑셀 저장</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const S = { nW: 0, nP: 0, pW: 0, pP: 0, levels: 5, round: 0, items: [], semCuts: [], students: [] };
+const GRADES = () => S.levels === 5 ? ['A','B','C','D','E'] : ['A','B','C'];
+const DEFAULT_CUTS = { 5: [90, 80, 70, 60], 3: [80, 60] };
+const $ = id => document.getElementById(id);
+
+function showMsg(id, text, type = 'err') { const m = $(id); m.className = 'msg ' + (text ? type : ''); m.textContent = text || ''; }
+function showStep(n) {
+  for (let i = 1; i <= 4; i++) {
+    $('step' + i).classList.toggle('hidden', i !== n);
+    $('st' + i).className = i === n ? 'active' : (i < n ? 'done' : '');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+function roundScore(x) { const f = Math.pow(10, S.round); return Math.round((x + 1e-9) * f) / f; }
+const fmt = x => (Math.round(x * 100) / 100).toString();
+
+/* ---------- STEP 1 ---------- */
+// 평가별 반영비율 입력값 (갯수가 바뀌어도 이미 입력한 값은 유지)
+const W = { W: [30, 30], P: [20, 20] };
+const clampN = v => { const n = parseInt(v); return isNaN(n) ? 0 : Math.max(0, Math.min(10, n)); };
+
+function renderWeightInputs() {
+  const nW = clampN($('nW').value), nP = clampN($('nP').value);
+  W.W.length = nW; W.P.length = nP;
+  const row = (type, label, n) => {
+    if (!n) return '';
+    let s = `<div style="font-weight:600;margin:8px 0 6px">${label}</div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">`;
+    for (let i = 0; i < n; i++) {
+      const v = W[type][i] ?? '';
+      s += `<div><label style="font-weight:500">${label}${i + 1} (%)</label><input type="number" min="0" max="100" step="0.1" value="${v}" data-t="${type}" data-i="${i}" class="wInp"></div>`;
+    }
+    return s + '</div>';
+  };
+  $('weightArea').innerHTML = (nW + nP) ? row('W', '지필', nW) + row('P', '수행', nP) : '<p class="hint">평가 갯수를 입력하세요.</p>';
+  $('weightArea').querySelectorAll('.wInp').forEach(inp => inp.addEventListener('input', e => {
+    const v = parseFloat(e.target.value); W[e.target.dataset.t][+e.target.dataset.i] = isNaN(v) ? undefined : v; updateWeightSum();
+  }));
+  updateWeightSum();
+}
+
+function updateWeightSum() {
+  const sum = a => r2(a.reduce((x, y) => x + (y || 0), 0));
+  const sw = sum(W.W), sp = sum(W.P), tot = r2(sw + sp);
+  $('weightSum').innerHTML = `<span>지필 합계 <b>${sw}%</b></span><span>수행 합계 <b>${sp}%</b></span>` +
+    `<span style="background:${tot === 100 ? '#d1fae5' : '#fee2e2'}">총합 <b>${tot}%</b> ${tot === 100 ? '✔' : '(100%가 되어야 함)'}</span>`;
+}
+$('nW').addEventListener('input', renderWeightInputs);
+$('nP').addEventListener('input', renderWeightInputs);
+renderWeightInputs();
+
+function goStep2() {
+  const nW = parseInt($('nW').value), nP = parseInt($('nP').value);
+  const errs = [];
+  if (isNaN(nW) || nW < 0 || nW > 10) errs.push('지필평가 갯수는 0~10 사이로 입력하세요.');
+  if (isNaN(nP) || nP < 0 || nP > 10) errs.push('수행평가 갯수는 0~10 사이로 입력하세요.');
+  if (nW + nP === 0) errs.push('평가가 최소 1개 이상 있어야 합니다.');
+  if (!errs.length) {
+    [['W', '지필', nW], ['P', '수행', nP]].forEach(([t, label, n]) => {
+      for (let i = 0; i < n; i++) {
+        const v = W[t][i];
+        if (v === undefined || isNaN(v)) errs.push(`${label}${i + 1}의 반영비율을 입력하세요.`);
+        else if (v <= 0 || v > 100) errs.push(`${label}${i + 1}의 반영비율(${v}%)은 0보다 크고 100 이하여야 합니다.`);
+      }
+    });
+  }
+  const wW = W.W.slice(0, nW), wP = W.P.slice(0, nP);
+  const pW = r2(wW.reduce((a, b) => a + (b || 0), 0)), pP = r2(wP.reduce((a, b) => a + (b || 0), 0));
+  if (!errs.length && r2(pW + pP) !== 100) errs.push(`지필 합계(${pW}%) + 수행 합계(${pP}%) = ${r2(pW + pP)}% 입니다. 총합이 100%가 되어야 합니다.`);
+  if (errs.length) return showMsg('msg1', errs.join('\n'));
+  showMsg('msg1', '');
+
+  const levels = parseInt($('levels').value);
+  const rebuild = nW !== S.nW || nP !== S.nP || levels !== S.levels || !S.items.length;
+  Object.assign(S, { nW, nP, pW, pP, levels, round: parseInt($('round').value) });
+  if (rebuild) buildItems(wW, wP);
+  else { // 갯수·단계가 같으면 평가명·만점·분할점수는 유지하고 반영비율만 갱신
+    S.items.filter(i => i.type === 'W').forEach((it, k) => it.weight = wW[k]);
+    S.items.filter(i => i.type === 'P').forEach((it, k) => it.weight = wP[k]);
+  }
+  renderCutTable();
+  showStep(2);
+}
+
+function buildItems(wW, wP) {
+  S.items = [];
+  wW.forEach((w, i) => S.items.push({ type: 'W', name: `지필${i + 1}`, max: 100, weight: w, cuts: [...DEFAULT_CUTS[S.levels]] }));
+  wP.forEach((w, i) => S.items.push({ type: 'P', name: `수행${i + 1}`, max: 100, weight: w, cuts: [...DEFAULT_CUTS[S.levels]] }));
+}
+
+/* ---------- STEP 2 ---------- */
+function renderCutTable() {
+  const G = GRADES();
+  let h = '<tr><th>평가명</th><th>만점</th><th>반영비율(%)</th>' + G.slice(0, -1).map(g => `<th>${g} 분할점수<br><small>(이상)</small></th>`).join('') + '</tr>';
+  const block = (type, title, pct) => {
+    const list = S.items.map((it, i) => ({ it, i })).filter(o => o.it.type === type);
+    if (!list.length) return '';
+    let s = `<tr class="cat"><td colspan="${3 + G.length - 1}">${title} (합계 ${pct}%)</td></tr>`;
+    list.forEach(({ it, i }) => {
+      s += `<tr><td><input type="text" value="${it.name}" data-i="${i}" data-f="name"></td>
+        <td><input type="number" value="${it.max}" min="1" data-i="${i}" data-f="max"></td>
+        <td><b>${it.weight}%</b></td>` +
+        it.cuts.map((c, k) => `<td><input type="number" value="${c}" min="0" step="0.1" data-i="${i}" data-f="cut" data-k="${k}"></td>`).join('') + '</tr>';
+    });
+    return s;
+  };
+  h += block('W', '지필평가', S.pW) + block('P', '수행평가', S.pP);
+  $('cutTable').innerHTML = h;
+  $('cutTable').querySelectorAll('input').forEach(inp => inp.addEventListener('input', onCutInput));
+  updateSemCutPreview();
+}
+
+function onCutInput(e) {
+  const el = e.target, it = S.items[+el.dataset.i], f = el.dataset.f;
+  if (f === 'name') it.name = el.value.trim() || it.name;
+  else if (f === 'cut') it.cuts[+el.dataset.k] = parseFloat(el.value);
+  else it[f] = parseFloat(el.value);
+  updateSemCutPreview();
+}
+
+function calcSemCuts() {
+  const n = S.levels - 1, cuts = Array(n).fill(0);
+  S.items.forEach(it => it.cuts.forEach((c, k) => cuts[k] += c / it.max * it.weight));
+  return cuts.map(r2);
+}
+
+function cutBoxHtml(cuts) {
+  const G = GRADES();
+  return cuts.map((c, k) => `<span><b>${G[k]}</b> : ${fmt(c)}점 이상</span>`).join('') +
+    `<span><b>${G[G.length - 1]}</b> : ${fmt(cuts[cuts.length - 1])}점 미만</span>`;
+}
+
+function updateSemCutPreview() {
+  const cuts = calcSemCuts();
+  $('semCutPreview').innerHTML = cuts.some(isNaN) ? '<span>값을 모두 입력하면 계산됩니다.</span>' : cutBoxHtml(cuts);
+}
+
+function goStep3() {
+  const errs = [];
+  const names = new Set();
+  S.items.forEach(it => {
+    if (names.has(it.name)) errs.push(`평가명 "${it.name}"이(가) 중복됩니다.`);
+    names.add(it.name);
+    if (!(it.max > 0)) errs.push(`${it.name}: 만점은 0보다 커야 합니다.`);
+    if (isNaN(it.weight) || it.weight < 0) errs.push(`${it.name}: 반영비율을 올바르게 입력하세요.`);
+    it.cuts.forEach((c, k) => {
+      if (isNaN(c)) errs.push(`${it.name}: ${GRADES()[k]} 분할점수를 입력하세요.`);
+      else if (c < 0 || c > it.max) errs.push(`${it.name}: ${GRADES()[k]} 분할점수(${c})가 0~만점(${it.max}) 범위를 벗어났습니다.`);
+      if (k > 0 && c >= it.cuts[k - 1]) errs.push(`${it.name}: 분할점수는 ${GRADES()[k - 1]} > ${GRADES()[k]} 순으로 작아져야 합니다.`);
+    });
+  });
+  const sum = t => r2(S.items.filter(i => i.type === t).reduce((a, b) => a + (b.weight || 0), 0));
+  if (S.nW && sum('W') !== S.pW) errs.push(`지필평가 반영비율 합(${sum('W')}%)이 ${S.pW}%와 다릅니다.`);
+  if (S.nP && sum('P') !== S.pP) errs.push(`수행평가 반영비율 합(${sum('P')}%)이 ${S.pP}%와 다릅니다.`);
+  if (errs.length) return showMsg('msg2', errs.join('\n'));
+  showMsg('msg2', '');
+  S.semCuts = calcSemCuts();
+  $('colGuide').textContent = ['학번', '이름', ...S.items.map(i => `${i.name}(${i.max}점)`)].join(' | ');
+  showStep(3);
+}
+
+/* ---------- STEP 3 ---------- */
+function downloadTemplate() {
+  const header = ['학번', '이름', ...S.items.map(i => i.name)];
+  const sample = [
+    ['10101', '홍길동', ...S.items.map(i => r2(i.max * 0.92))],
+    ['10102', '김철수', ...S.items.map(i => r2(i.max * 0.78))],
+    ['10103', '이영희', ...S.items.map(i => r2(i.max * 0.65))]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([header, ...sample]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '점수');
+  XLSX.writeFile(wb, '학생점수_양식.xlsx');
+}
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+$('file').addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); e.target.value = ''; });
+
+function readFile(file) {
+  $('fileName').textContent = file.name;
+  $('btnCalc').disabled = true; $('previewWrap').innerHTML = '';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+      parseRows(rows);
+    } catch (err) { showMsg('msg3', '파일을 읽을 수 없습니다: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseRows(rows) {
+  const need = 2 + S.items.length;
+  rows = rows.filter(r => r.some(c => String(c).trim() !== ''));
+  if (rows.length < 2) return showMsg('msg3', '제목행 아래에 학생 데이터가 없습니다.');
+  if (rows[0].length < need) return showMsg('msg3', `열이 부족합니다. ${need}개 열(학번, 이름, ${S.items.map(i => i.name).join(', ')})이 필요하지만 ${rows[0].length}개만 있습니다.`);
+
+  const errs = [], students = [];
+  rows.slice(1).forEach((r, idx) => {
+    const line = idx + 2;
+    const st = { id: String(r[0]).trim(), name: String(r[1]).trim(), scores: [], bad: [] };
+    if (!st.id) errs.push(`${line}행: 학번이 비어 있습니다.`);
+    S.items.forEach((it, k) => {
+      const raw = r[2 + k], v = raw === '' ? NaN : Number(raw);
+      if (isNaN(v)) { errs.push(`${line}행 ${st.name || st.id}: ${it.name} 점수가 숫자가 아닙니다 ("${raw}").`); st.bad.push(k); }
+      else if (v < 0 || v > it.max) { errs.push(`${line}행 ${st.name || st.id}: ${it.name} 점수(${v})가 0~${it.max} 범위를 벗어났습니다.`); st.bad.push(k); }
+      st.scores.push(v);
+    });
+    students.push(st);
+  });
+
+  const headers = ['학번', '이름', ...S.items.map(i => i.name)];
+  let h = '<tr>' + headers.map(x => `<th>${x}</th>`).join('') + '</tr>';
+  students.slice(0, 5).forEach(s => {
+    h += `<tr><td>${esc(s.id)}</td><td>${esc(s.name)}</td>` + s.scores.map((v, k) => `<td class="${s.bad.includes(k) ? 'err' : ''}">${isNaN(v) ? '?' : v}</td>`).join('') + '</tr>';
+  });
+  $('previewWrap').innerHTML = `<div class="hint" style="margin-bottom:6px">미리보기 (처음 ${Math.min(5, students.length)}명 / 전체 ${students.length}명) · 파일 제목행: ${rows[0].slice(0, need).map(esc).join(', ')}</div><table>${h}</table>`;
+
+  if (errs.length) {
+    showMsg('msg3', `오류 ${errs.length}건을 수정한 뒤 다시 올려주세요.\n` + errs.slice(0, 15).join('\n') + (errs.length > 15 ? `\n… 외 ${errs.length - 15}건` : ''));
+    return;
+  }
+  S.students = students;
+  showMsg('msg3', `✅ 학생 ${students.length}명의 점수를 읽었습니다. [다음]을 눌러 계산하세요.`, 'info');
+  $('btnCalc').disabled = false;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- STEP 4 ---------- */
+function goStep4() {
+  const G = GRADES();
+  S.students.forEach(s => {
+    const raw = S.items.reduce((sum, it, k) => sum + s.scores[k] / it.max * it.weight, 0);
+    s.wSum = r2(S.items.reduce((a, it, k) => a + (it.type === 'W' ? s.scores[k] / it.max * it.weight : 0), 0));
+    s.pSum = r2(S.items.reduce((a, it, k) => a + (it.type === 'P' ? s.scores[k] / it.max * it.weight : 0), 0));
+    s.total = roundScore(raw);
+    let g = G[G.length - 1];
+    for (let k = 0; k < S.semCuts.length; k++) if (s.total >= S.semCuts[k]) { g = G[k]; break; }
+    s.grade = g;
+  });
+  $('semCut').innerHTML = cutBoxHtml(S.semCuts);
+  const n = S.students.length;
+  const avg = r2(S.students.reduce((a, s) => a + s.total, 0) / n);
+  $('summary').innerHTML = G.map(g => {
+    const c = S.students.filter(s => s.grade === g).length;
+    return `<div class="stat"><div class="g"><span class="grade g${g}">${g}</span></div><div class="n">${c}명 (${r2(c / n * 100)}%)</div></div>`;
+  }).join('') + `<div class="stat"><div class="g">${n}</div><div class="n">전체 인원</div></div><div class="stat"><div class="g">${avg}</div><div class="n">평균</div></div>`;
+  $('filterSel').innerHTML = '<option value="">전체</option>' + G.map(g => `<option>${g}</option>`).join('');
+  renderResult();
+  showStep(4);
+}
+
+function sortedFiltered() {
+  const sort = $('sortSel').value, f = $('filterSel').value, q = $('searchBox').value.trim();
+  let list = S.students.filter(s => (!f || s.grade === f) && (!q || s.id.includes(q) || s.name.includes(q)));
+  if (sort === 'id') list.sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
+  else if (sort === 'scoreDesc') list.sort((a, b) => b.total - a.total);
+  else list.sort((a, b) => a.total - b.total);
+  return list;
+}
+
+function renderResult() {
+  const list = sortedFiltered();
+  let h = '<tr><th>학번</th><th>이름</th>' + S.items.map(i => `<th>${esc(i.name)}<br><small>${i.max}점·${i.weight}%</small></th>`).join('') +
+    (S.nW ? `<th>지필 환산<br><small>${S.pW}%</small></th>` : '') + (S.nP ? `<th>수행 환산<br><small>${S.pP}%</small></th>` : '') +
+    '<th>학기말점수</th><th>성취도</th></tr>';
+  list.forEach(s => {
+    h += `<tr><td>${esc(s.id)}</td><td>${esc(s.name)}</td>` + s.scores.map(v => `<td>${v}</td>`).join('') +
+      (S.nW ? `<td>${s.wSum}</td>` : '') + (S.nP ? `<td>${s.pSum}</td>` : '') +
+      `<td><b>${s.total}</b></td><td><span class="grade g${s.grade}">${s.grade}</span></td></tr>`;
+  });
+  if (!list.length) h += `<tr><td colspan="99">해당하는 학생이 없습니다.</td></tr>`;
+  $('resultTable').innerHTML = h;
+}
+
+function downloadResult() {
+  const G = GRADES();
+  const header = ['학번', '이름', ...S.items.map(i => i.name), ...(S.nW ? ['지필 환산'] : []), ...(S.nP ? ['수행 환산'] : []), '학기말점수', '성취도'];
+  const body = sortedFiltered().map(s => [s.id, s.name, ...s.scores, ...(S.nW ? [s.wSum] : []), ...(S.nP ? [s.pSum] : []), s.total, s.grade]);
+  const ws = XLSX.utils.aoa_to_sheet([header, ...body]);
+
+  const info = [['평가명', '구분', '만점', '반영비율(%)', ...G.slice(0, -1).map(g => g + ' 분할점수')]];
+  S.items.forEach(it => info.push([it.name, it.type === 'W' ? '지필' : '수행', it.max, it.weight, ...it.cuts]));
+  info.push(['학기말', '', 100, 100, ...S.semCuts]);
+  info.push([]); info.push(['성취도', '인원', '비율(%)']);
+  G.forEach(g => { const c = S.students.filter(s => s.grade === g).length; info.push([g, c, r2(c / S.students.length * 100)]); });
+  const ws2 = XLSX.utils.aoa_to_sheet(info);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '학기말성적');
+  XLSX.utils.book_append_sheet(wb, ws2, '분할점수·분포');
+  XLSX.writeFile(wb, '학기말성적_결과.xlsx');
+}
+
+function restart() {
+  if (!confirm('처음 화면으로 돌아갈까요? (입력한 분할점수는 유지됩니다)')) return;
+  S.students = []; $('fileName').textContent = ''; $('previewWrap').innerHTML = ''; showMsg('msg3', ''); $('btnCalc').disabled = true;
+  showStep(1);
+}
+</script>
+</body>
+</html>
