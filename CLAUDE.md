@@ -12,6 +12,13 @@
 - Supabase: `npx supabase` — 전역 설치 아님
 - 로컬 실행: `npm run dev` → http://localhost:3000
 
+## 연결된 서비스
+- GitHub: love1saypms/grade-calc (비공개), `main`에 push하면 Vercel이 자동 배포
+- Vercel: 프로젝트 grade-calc, 공개 주소 https://grade-calc-beta.vercel.app
+- Supabase: 조직 grade-calc, 프로젝트 ref `glaxtobjjgxmjbjwxiwt` (서울 ap-northeast-2, 무료), 이 폴더에 link됨
+- `.env.local`(커밋 안 됨): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_DB_PASSWORD
+- DB 명령 전에 `$env:SUPABASE_DB_PASSWORD`를 .env.local 값으로 설정
+
 ## 주의
 - 학생 개인정보(학번·이름·점수)를 서버에 저장하는 기능은 사용자 확인 후에만 추가.
 - 비밀키(.env)는 커밋 금지. Supabase service_role 키는 브라우저 코드에 넣지 않음.
