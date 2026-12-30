@@ -429,7 +429,8 @@ function goStep4() {
   });
   $('semCut').innerHTML = cutBoxHtml(S.semCuts);
   const n = S.students.length;
-  const avg = r2(S.students.reduce((a, s) => a + s.total, 0) / n);
+  // 과목평균: 소수 둘째자리에서 반올림하여 소수 첫째자리까지 표시 (예: 69.3)
+  const avg = (Math.round(S.students.reduce((a, s) => a + s.total, 0) / n * 10 + 1e-9) / 10).toFixed(1);
   $('summary').innerHTML = G.map(g => {
     const c = S.students.filter(s => s.grade === g).length;
     return `<div class="stat"><div class="g"><span class="grade g${g}">${g}</span></div><div class="n">${c}명 (${pct1(c, n).toFixed(1)}%)</div></div>`;
